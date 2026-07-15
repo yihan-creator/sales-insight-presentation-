@@ -1,0 +1,1438 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>매출인사이트를 만든 이야기</title>
+
+  <!-- Pretendard 웹폰트 -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+
+  <!-- GSAP + ScrollTrigger -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
+
+  <style>
+    /* ===========================
+       BASE STYLES
+    =========================== */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      background-color: #f8f9fc;
+      background-image:
+        /* Blob 1: 연보라 - 좌상단 */
+        radial-gradient(ellipse 120% 80% at 15% 10%, rgba(233, 216, 253, 0.5) 0%, rgba(233, 216, 253, 0.2) 30%, transparent 60%),
+        /* Blob 2: 하늘색 - 우측 중앙 */
+        radial-gradient(ellipse 100% 90% at 85% 40%, rgba(201, 226, 255, 0.5) 0%, rgba(201, 226, 255, 0.2) 35%, transparent 65%),
+        /* Blob 3: 연분홍 - 좌측 하단 */
+        radial-gradient(ellipse 90% 100% at 20% 75%, rgba(252, 228, 236, 0.45) 0%, rgba(252, 228, 236, 0.15) 30%, transparent 55%),
+        /* Blob 4: 민트 - 중앙 */
+        radial-gradient(ellipse 110% 70% at 50% 50%, rgba(188, 233, 233, 0.4) 0%, rgba(188, 233, 233, 0.15) 40%, transparent 70%),
+        /* Blob 5: 크림 화이트 - 우하단 */
+        radial-gradient(ellipse 80% 90% at 80% 85%, rgba(255, 250, 240, 0.6) 0%, rgba(255, 250, 240, 0.2) 35%, transparent 60%),
+        /* Base: 부드러운 흰색 베이스 */
+        linear-gradient(180deg, #fafbfe 0%, #f5f7fc 50%, #f8faff 100%);
+      background-attachment: fixed;
+      color: #191f28;
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+
+    /* Grain texture overlay - SVG noise filter */
+    body::after {
+      content: '';
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      opacity: 0.035;
+      pointer-events: none;
+      z-index: 9999;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n' x='0' y='0'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+      background-repeat: repeat;
+    }
+
+    /* ===========================
+       PROGRESS INDICATOR
+    =========================== */
+    .progress-container {
+      position: fixed;
+      right: 24px;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .progress-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: rgba(49, 130, 246, 0.2);
+      transition: all 0.3s ease;
+      cursor: pointer;
+    }
+
+    .progress-dot.active {
+      background: #3182F6;
+      transform: scale(1.3);
+    }
+
+    .progress-dot:hover {
+      background: rgba(49, 130, 246, 0.5);
+    }
+
+    /* ===========================
+       BEAT (SECTION) STYLES
+    =========================== */
+    .beat {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 80px 60px;
+      position: relative;
+      transition: background 0.6s ease;
+    }
+
+    /* 첫 표지 여백 조정 */
+    .beat.intro {
+      padding-top: 39px; /* 56px * 0.7 */
+    }
+
+    /* 광고 성과 beat gap 0.7배 */
+    .beat-content.horizontal.narrow-gap {
+      gap: 56px; /* 80px * 0.7 */
+    }
+
+    /* 챕터 번호 숨기기 */
+    .chapter-marker {
+      display: none;
+    }
+
+    .beat-content {
+      max-width: 1200px;
+      width: 100%;
+      opacity: 0;
+      transform: translateY(60px);
+    }
+
+    /* Vertical layout (default for intro/outro) */
+    .beat-content.vertical {
+      max-width: 680px;
+      text-align: center;
+    }
+
+    /* Horizontal layout - image left, text right */
+    .beat-content.horizontal {
+      display: flex;
+      align-items: center;
+      gap: 80px;
+    }
+
+    .beat-content.horizontal .visual-area {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .beat-content.horizontal .text-area {
+      flex: 1;
+      min-width: 0;
+    }
+
+    /* Horizontal layout - text left, image right */
+    .beat-content.horizontal.reverse {
+      flex-direction: row-reverse;
+    }
+
+    /* Light theme - 투명 배경 (body 그라데이션 활용) */
+    .beat.light {
+      background: transparent;
+    }
+
+    .beat.light-alt {
+      background: transparent;
+    }
+
+    .beat.light-top {
+      background: transparent;
+    }
+
+    /* Dark theme */
+    .beat.dark {
+      background: #191f28;
+      color: #ffffff;
+    }
+
+    .beat.dark .body-text {
+      color: rgba(255, 255, 255, 0.8);
+    }
+
+    /* ===========================
+       IMAGE STYLES - 원본 비율 유지
+    =========================== */
+    .image-container {
+      position: relative;
+      opacity: 0;
+      transform: translateY(50px) scale(0.95);
+    }
+
+    .image-wrapper {
+      border-radius: 24px;
+      overflow: hidden;
+      box-shadow:
+        0 4px 24px rgba(0, 0, 0, 0.06),
+        0 12px 48px rgba(0, 0, 0, 0.04);
+      background: #e7edf4;
+    }
+
+    .image-wrapper img {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 24px;
+      background: #e7edf4; /* 로딩 중 회색 배경 */
+    }
+
+    /* Placeholder for images not yet added */
+    .image-placeholder {
+      width: 100%;
+      min-height: 300px;
+      max-height: 500px;
+      background: #e7edf4;
+      border-radius: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+      box-shadow:
+        0 4px 24px rgba(0, 0, 0, 0.06),
+        0 12px 48px rgba(0, 0, 0, 0.04);
+    }
+
+    .beat.dark .image-placeholder {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .image-placeholder span {
+      color: #8b95a1;
+      font-size: 15px;
+      text-align: center;
+      padding: 0 24px;
+    }
+
+    .beat.dark .image-placeholder span {
+      color: rgba(255, 255, 255, 0.4);
+    }
+
+    .image-placeholder .icon {
+      font-size: 32px;
+      opacity: 0.6;
+    }
+
+    /* ===========================
+       STACKED CARDS - Y좌표 분산, 골고루 보이게
+    =========================== */
+    .stacked-cards {
+      position: relative;
+      width: 100%;
+      min-height: 380px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .stacked-card {
+      position: absolute;
+      max-width: 300px;
+      background: #ffffff;
+      border-radius: 20px;
+      box-shadow:
+        0 8px 32px rgba(0, 0, 0, 0.1),
+        0 2px 8px rgba(0, 0, 0, 0.06);
+      opacity: 0;
+      overflow: hidden;
+    }
+
+    .stacked-card img {
+      width: 100%;
+      height: auto;
+      display: block;
+      background: #e7edf4;
+    }
+
+    /* 3장 카드 레이아웃 - Y좌표 분산 (위/중간/아래) */
+    .stacked-card:nth-child(1) {
+      transform: rotate(-4deg) translateX(-180px) translateY(-100px);
+      z-index: 2;
+    }
+
+    .stacked-card:nth-child(2) {
+      transform: rotate(3deg) translateX(150px) translateY(0px);
+      z-index: 3;
+    }
+
+    .stacked-card:nth-child(3) {
+      transform: rotate(-2deg) translateX(-60px) translateY(-120px);
+      z-index: 1;
+    }
+
+    /* 2장 카드 레이아웃 - Y좌표 분산 */
+    .stacked-cards.two-cards .stacked-card:nth-child(1) {
+      transform: rotate(-4deg) translateX(-140px) translateY(-70px);
+      z-index: 1;
+    }
+
+    .stacked-cards.two-cards .stacked-card:nth-child(2) {
+      transform: rotate(3deg) translateX(140px) translateY(70px);
+      z-index: 2;
+    }
+
+    /* 확대 레이아웃 */
+    .stacked-cards.stacked-large {
+      min-height: 450px;
+    }
+
+    .stacked-cards.stacked-large .stacked-card {
+      max-width: 380px;
+    }
+
+    .beat.dark .stacked-card {
+      background: rgba(255, 255, 255, 0.95);
+    }
+
+    /* 플레이스홀더 카드 */
+    .stacked-card.placeholder {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      min-height: 180px;
+      padding: 24px;
+    }
+
+    .stacked-card.placeholder span {
+      color: #8b95a1;
+      font-size: 13px;
+      text-align: center;
+    }
+
+    .stacked-card.placeholder .icon {
+      font-size: 24px;
+      opacity: 0.6;
+    }
+
+    /* ===========================
+       TYPOGRAPHY
+    =========================== */
+    .title {
+      font-size: 42px;
+      font-weight: 700;
+      line-height: 1.3;
+      margin-bottom: 24px;
+      letter-spacing: -0.02em;
+      word-break: keep-all;
+    }
+
+    .title-large {
+      font-size: 56px;
+    }
+
+    .body-text {
+      font-size: 18px;
+      color: #4e5968;
+      line-height: 1.8;
+      word-break: keep-all;
+    }
+
+    .body-text p {
+      margin-bottom: 20px;
+    }
+
+    .body-text p:last-child {
+      margin-bottom: 0;
+    }
+
+    .body-text ul {
+      padding-left: 0;
+      list-style: none;
+    }
+
+    .body-text li {
+      position: relative;
+      padding-left: 20px;
+      margin-bottom: 12px;
+    }
+
+    .body-text li::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 11px;
+      width: 6px;
+      height: 6px;
+      background: #3182F6;
+      border-radius: 50%;
+    }
+
+    /* Text emphasis - blue color */
+    .highlight {
+      color: #3182F6;
+      font-weight: 600;
+    }
+
+    /* Thick underline effect - 흰 배경 */
+    .underline-wave {
+      position: relative;
+      display: inline;
+      background: linear-gradient(to right, #C9E2FF, #C9E2FF);
+      background-size: 0% 14px;
+      background-repeat: no-repeat;
+      background-position: left bottom;
+      padding-bottom: 4px;
+      transition: background-size 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    }
+
+    .underline-wave.animated {
+      background-size: 100% 14px;
+    }
+
+    /* 검은 배경에서 밑줄 컬러 */
+    .beat.dark .underline-wave {
+      background: linear-gradient(to right, #2970D9, #2970D9);
+      background-size: 0% 14px;
+      background-repeat: no-repeat;
+      background-position: left bottom;
+    }
+
+    .beat.dark .underline-wave.animated {
+      background-size: 100% 14px;
+    }
+
+    /* Blockquote */
+    .quote {
+      font-size: 20px;
+      font-style: italic;
+      color: #6b7684;
+      border-left: 3px solid #3182F6;
+      padding-left: 24px;
+      margin: 24px 0;
+    }
+
+    .beat.dark .quote {
+      color: rgba(255, 255, 255, 0.7);
+      border-left-color: #64A8FF;
+    }
+
+    /* 중앙정렬 시 왼쪽 라인 제거 */
+    .quote.no-border {
+      border-left: none;
+      padding-left: 0;
+      text-align: center;
+    }
+
+    /* ===========================
+       STAT NUMBERS
+    =========================== */
+    .stat-number {
+      font-size: 42px;
+      font-weight: 700;
+      color: #3182F6;
+      line-height: 1.3;
+      margin-bottom: 8px;
+      letter-spacing: -0.02em;
+    }
+
+    .stat-number .unit {
+      font-size: 32px;
+      font-weight: 700;
+    }
+
+    .stat-label {
+      font-size: 16px;
+      color: #6b7684;
+      margin-bottom: 24px;
+    }
+
+    .beat.dark .stat-label {
+      color: rgba(255, 255, 255, 0.6);
+    }
+
+    .stat-row {
+      display: flex;
+      gap: 48px;
+      margin: 24px 0;
+    }
+
+    .stat-item {
+      flex: 1;
+    }
+
+    /* ===========================
+       CHAPTER MARKER
+    =========================== */
+    .chapter-marker {
+      font-size: 14px;
+      font-weight: 600;
+      color: #3182F6;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: 16px;
+    }
+
+    /* ===========================
+       THANKS SECTION
+    =========================== */
+    .thanks-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 24px;
+      justify-content: center;
+    }
+
+    .thanks-name {
+      background: rgba(49, 130, 246, 0.1);
+      color: #3182F6;
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 15px;
+      font-weight: 500;
+    }
+
+    .thanks-name .team {
+      font-size: 12px;
+      opacity: 0.7;
+      margin-left: 4px;
+    }
+
+    .beat.dark .thanks-name {
+      background: rgba(100, 168, 255, 0.2);
+      color: #64A8FF;
+    }
+
+    /* 팀 뱃지 - 하얀 배경에 파란 글씨로 눈에 띄게 */
+    .thanks-team {
+      background: #ffffff;
+      color: #3182F6;
+      padding: 10px 22px;
+      border-radius: 24px;
+      font-size: 17px;
+      font-weight: 600;
+      box-shadow: 0 2px 12px rgba(49, 130, 246, 0.15);
+    }
+
+    /* ===========================
+       SELLER VOICE CARDS (기울어진 스택)
+    =========================== */
+    .seller-voice-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      padding: 20px 0;
+    }
+
+    .seller-voice-card {
+      background: #ffffff;
+      border-radius: 40px;
+      padding: 20px 32px;
+      box-shadow:
+        0 4px 20px rgba(0, 0, 0, 0.06),
+        0 2px 8px rgba(0, 0, 0, 0.04);
+      transform: rotate(4deg);
+      max-width: 400px;
+      margin-left: auto;
+    }
+
+    .seller-voice-card:nth-child(2) {
+      transform: rotate(3deg);
+      margin-right: 20px;
+    }
+
+    .seller-voice-card:nth-child(3) {
+      transform: rotate(5deg);
+      margin-right: 40px;
+    }
+
+    .seller-voice-card p {
+      font-size: 16px;
+      color: #4e5968;
+      line-height: 1.6;
+      margin: 0;
+      font-style: italic;
+    }
+
+    /* ===========================
+       AUTHOR SECTION
+    =========================== */
+    .author-info {
+      text-align: center;
+    }
+
+    .author-team {
+      font-size: 24px;
+      font-weight: 600;
+      color: #3182F6;
+      margin-bottom: 8px;
+    }
+
+    .author-name {
+      font-size: 16px;
+      color: #8b95a1;
+    }
+
+    /* ===========================
+       KEYBOARD HINT
+    =========================== */
+    .keyboard-hint {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(25, 31, 40, 0.85);
+      color: white;
+      padding: 12px 24px;
+      border-radius: 30px;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      opacity: 1;
+      transition: opacity 0.5s ease;
+      z-index: 1000;
+      backdrop-filter: blur(8px);
+    }
+
+    .keyboard-hint.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .keyboard-hint kbd {
+      background: rgba(255, 255, 255, 0.2);
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 12px;
+    }
+
+    /* ===========================
+       ENDING MESSAGE
+    =========================== */
+    .ending-message {
+      font-size: 24px;
+      font-weight: 600;
+      color: #3182F6;
+      margin-top: 32px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ===========================
+       PROGRESS INDICATOR
+  =========================== -->
+  <nav class="progress-container" id="progressNav"></nav>
+
+  <!-- ===========================
+       KEYBOARD HINT
+  =========================== -->
+  <div class="keyboard-hint" id="keyboardHint">
+    <span><kbd>↑</kbd> <kbd>↓</kbd> 또는 <kbd>Space</kbd>로 이동</span>
+  </div>
+
+  <!-- ===========================
+       BEAT 1: INTRO - TITLE (수직 유지)
+  =========================== -->
+  <section class="beat light-top intro" data-beat="1">
+    <div class="beat-content vertical">
+      <div class="stacked-cards" data-stacked>
+        <div class="stacked-card">
+          <img src="시각물/매출추이그래프.png" alt="매출 추이 그래프">
+        </div>
+        <div class="stacked-card">
+          <img src="시각물/매출구성그래프.png" alt="매출 구성 차트">
+        </div>
+        <div class="stacked-card">
+          <img src="시각물/전체뷰.png" alt="매출인사이트 전체 뷰">
+        </div>
+      </div>
+      <h1 class="title title-large" style="margin-top: 24px;">
+        셀러가 매일 열어보는 화면,<br>
+        <span class="highlight">매출인사이트</span>를 만든 이야기
+      </h1>
+    </div>
+  </section>
+
+  <!-- ===========================
+       BEAT 2: INTRO - AUTHOR (수직 유지)
+  =========================== -->
+  <section class="beat light" data-beat="2">
+    <div class="beat-content vertical">
+      <div class="author-info">
+        <p class="author-team">셀러서비스팀</p>
+        <p class="author-name">이동호 / 김이한</p>
+      </div>
+      <div class="body-text" style="margin-top: 48px;">
+        <p>저희 팀은 최근 토스쇼핑 셀러분들이<br>자신의 성과를 한눈에 볼 수 있는 <strong class="highlight">'매출인사이트'</strong>를 만들었어요.</p>
+        <p>이번 글에서는 이 기능을 왜 만들게 됐는지,<br>만드는 과정에서 어떤 고민과 시행착오가 있었는지 이야기해보려고 해요.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===========================
+       CHAPTER 01: 매출인사이트, 셀러의 성적표
+  =========================== -->
+
+  <!-- BEAT 3: 셀러의 성적표 (좌: 이미지 / 우: 텍스트) -->
+  <section class="beat light-alt" data-beat="3">
+    <div class="beat-content horizontal">
+      <div class="visual-area">
+        <div class="image-container" data-image>
+          <div class="image-wrapper">
+            <img src="시각물/전체뷰.png" alt="매출인사이트 전체 대시보드 화면">
+          </div>
+        </div>
+      </div>
+      <div class="text-area">
+        <div class="chapter-marker">Chapter 01</div>
+        <h2 class="title">매출인사이트,<br><span class="highlight">셀러의 성적표</span></h2>
+        <div class="body-text">
+          <p>매출인사이트는 셀러가 자신의 <strong>판매 활동</strong>이<br>지금 어떻게 되고 있는지를 한눈에 확인할 수 있는 공간이에요.</p>
+          <p>노출, 클릭, 찜, 장바구니, 매출, 순거래액,<br>취소·교환·반품, 쿠폰 전환 거래액, 광고 전환 거래액까지.<br>셀러가 궁금해할 만한 <span class="underline-wave">주요 지표를 한 화면에</span> 모았어요.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BEAT 4: 흐름을 읽는 그래프 (좌: 텍스트 / 우: 겹친 카드) -->
+  <section class="beat light" data-beat="4">
+    <div class="beat-content horizontal reverse">
+      <div class="visual-area">
+        <div class="stacked-cards two-cards stacked-large" data-stacked>
+          <div class="stacked-card">
+            <img src="시각물/매출추이그래프.png" alt="매출 추이">
+          </div>
+          <div class="stacked-card">
+            <img src="시각물/매출구성그래프.png" alt="매출 구성">
+          </div>
+        </div>
+      </div>
+      <div class="text-area">
+        <h2 class="title"><span class="highlight">흐름</span>을 읽는 그래프</h2>
+        <div class="body-text">
+          <p>숫자만 나열하면 지금 잘 되고 있는 건지 감이 잘 안 오죠.<br>그래서 흐름을 읽을 수 있는 그래프 영역을 만들었어요.</p>
+          <ul>
+            <li><strong>매출 추이</strong><br>내 매출이 시간/일자에 따라 어떻게 움직이고 있는지</li>
+            <li><strong>매출 구성</strong><br>광고 매출과 비광고 매출이 어떻게 구성되는지</li>
+            <li><strong>유입</strong><br>고객이 홈, 검색, 고양이 미션 등 어떤 경로로 들어오고 있는지</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BEAT 5: 광고 성과도 이어서 (좌: 이미지 / 우: 텍스트) -->
+  <section class="beat light-alt" data-beat="5">
+    <div class="beat-content horizontal narrow-gap">
+      <div class="visual-area">
+        <div class="image-container" data-image style="max-width: 60%;">
+          <div class="image-wrapper">
+            <img src="시각물/광고 성과.png" alt="광고 대시보드 연결 화면">
+          </div>
+        </div>
+      </div>
+      <div class="text-area">
+        <h2 class="title"><span class="highlight">광고 성과</span>도 이어서</h2>
+        <div class="body-text">
+          <p>광고를 집행 중인 셀러라면,<br>매출인사이트에서 바로 광고 대시보드로 넘어가 성과를 확인할 수 있어요.</p>
+          <p>성적을 보다가 <span class="underline-wave">자연스럽게</span><br>'그럼 광고는 얼마나 도움이 됐지?'로 이어지도록 동선을 연결했죠.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BEAT 6: item별로 더 깊게 (좌: 텍스트 / 우: 이미지) -->
+  <section class="beat light" data-beat="6">
+    <div class="beat-content horizontal reverse">
+      <div class="visual-area">
+        <div class="image-container" data-image>
+          <div class="image-wrapper">
+            <img src="시각물/주문전환드로어.png" alt="상품별 상세 지표 UI">
+          </div>
+        </div>
+      </div>
+      <div class="text-area">
+        <h2 class="title">item별로 <span class="highlight">더 깊게</span></h2>
+        <div class="body-text">
+          <p>전체 성적을 봤다면,<br>이제 상품 하나하나를 뜯어볼 차례예요.</p>
+          <ul>
+            <li>찜 대비 구매 전환,<br>장바구니 담기 대비 구매 전환을 확인할 수 있고</li>
+            <li>구매 전환이 어느 경로에서 많이 일어났는지도 볼 수 있어요</li>
+            <li>내가 보고 싶은 <strong class="highlight">지표만 켜고 끌 수 있고요</strong></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===========================
+       CHAPTER 02: 왜 만들게 됐을까
+  =========================== -->
+
+  <!-- BEAT 7: 셀러들이 원했어요 (좌: VOC 카드 / 우: 텍스트) -->
+  <section class="beat dark" data-beat="7">
+    <div class="beat-content horizontal">
+      <div class="visual-area">
+        <div class="stacked-cards two-cards" data-stacked>
+          <div class="stacked-card">
+            <img src="시각물/토쇼파 만족도_셀러 VOC_1.png" alt="셀러 VOC 1">
+          </div>
+          <div class="stacked-card">
+            <img src="시각물/토쇼파 만족도_셀러 VOC_2.png" alt="셀러 VOC 2">
+          </div>
+        </div>
+      </div>
+      <div class="text-area">
+        <div class="chapter-marker">Chapter 02</div>
+        <h2 class="title">왜 만들게 됐을까?<br><span class="highlight">셀러들이 원했어요</span></h2>
+        <div class="body-text">
+          <p>셀러서비스팀에서는 판매자향 플랫폼에 매출 인사이트가 없는 것을 의아하게 생각했고,<br><strong class="highlight">우선순위를 높여서 꼭 만들어야 한다</strong>고 생각하고 있었어요.</p>
+          <p>비즈앱 이용 행태 인터뷰를 네 차례 진행하는 동안,<br>매출인사이트에 대한 니즈가 반복해서 올라왔어요.<br>토스쇼핑파트너스 만족도 조사에도 같은 이야기가 있었고요.</p>
+          <p>심지어 저희 팀이 아닌 다른 팀에서 인터뷰를 나가도,<br>매출 인사이트에 대한 이야기가 꼭 나왔어요.<br>이쯤 되니 <span class="underline-wave">'이건 꼭 만들어야 하는 거구나'</span> 하는 확신이 생겼죠.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BEAT 8: 플랫폼 입장에서도 필요한 지면이었어요 (텍스트만) -->
+  <section class="beat dark" data-beat="8">
+    <div class="beat-content vertical">
+      <h2 class="title"><span class="highlight">플랫폼 입장</span>에서도<br>필요한 지면이었어요</h2>
+      <div class="body-text">
+        <p>셀러 입장만 있었던 건 아니에요.<br>토스쇼핑파트너스(플랫폼) 입장에서도<br>셀러에게 하고 싶은 말이 있었거든요.</p>
+        <blockquote class="quote no-border">"장바구니 대비 구매 전환이 잘 안 되니까,<br>쿠폰을 한번 써보세요."</blockquote>
+        <blockquote class="quote no-border">"노출이 약하니까,<br>광고를 태워보는 건 어떠세요?"</blockquote>
+        <p>이런 제안을 하고 싶어도,<br>정작 그 말을 건넬 <strong class="highlight">지면이 없었어요.</strong></p>
+        <blockquote class="quote no-border">잘하는 셀러에게는 "너 잘하고 있어!"라고 보여주고,<br>부진한 셀러에게는 "이런 거 해보면 나아질 거야!"라고<br>얘기할 수 있는 지면을 만들고 싶었어요.</blockquote>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===========================
+       CHAPTER 03: 배포 이후
+  =========================== -->
+
+  <!-- BEAT 9: 출시하자마자 (좌: 이미지 / 우: 텍스트+숫자) -->
+  <section class="beat light-alt" data-beat="9">
+    <div class="beat-content horizontal">
+      <div class="visual-area">
+        <div class="image-container" data-image>
+          <div class="image-wrapper">
+            <img src="시각물/전체뷰.png" alt="매출인사이트 대시보드">
+          </div>
+        </div>
+      </div>
+      <div class="text-area">
+        <div class="chapter-marker">Chapter 03</div>
+        <h2 class="title">배포 이후,<br>셀러들은 <span class="highlight">진짜로 열어봤을까?</span></h2>
+        <div class="body-text" style="margin-bottom: 32px;">
+          <p>기능을 만들었으니, 이제 진짜 궁금한 건 하나였어요.<br>셀러들이 정말로 이 화면을 열어볼까?</p>
+        </div>
+        <div class="stat-number"><span class="countup" data-target="5581">0</span><span class="unit">명</span></div>
+        <p class="stat-label">2주 만에 매출인사이트에 진입한 셀러 수</p>
+        <div class="body-text">
+          <p>토스쇼핑파트너스 활성 셀러 33,824명 중 5,581명이 진입했어요.<br>일자별 진입률이 첫날부터 <span class="highlight">20%를 넘었고,<br>높은 날은 30%를 웃돌며</span> 꾸준히 유지됐어요.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BEAT 10: 구경만 하고 나간 게 아니었어요 (좌: 텍스트 / 우: 이미지) -->
+  <section class="beat light" data-beat="10">
+    <div class="beat-content horizontal reverse">
+      <div class="visual-area">
+        <div class="image-container" data-image>
+          <div class="image-wrapper">
+            <img src="시각물/유입경로.png" alt="유입 경로 분석">
+          </div>
+        </div>
+      </div>
+      <div class="text-area">
+        <h2 class="title">들어와서 <span class="highlight">'구경'만</span> 하고<br>나간 게 아니었어요</h2>
+        <div class="stat-number"><span class="countup" data-target="28.4" data-decimal="1">0</span><span class="unit">%</span></div>
+        <p class="stat-label">실제 분석 행동을 한 셀러 비율 (1,585명)</p>
+        <div class="body-text">
+          <p>진입 셀러의 28.4%(1,585명)가 단순히 화면을 보고 닫은 게 아니라,<br>날짜를 바꿔보거나 그래프 탭을 눌러보는 등<br><strong class="highlight">실제 분석 행동</strong>을 했어요.</p>
+          <p><span class="underline-wave">열 명 중 세 명 가까이</span>가<br>페이지 안에서 능동적으로 자기 데이터를 뜯어본 거죠.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BEAT 11: 한 번 쓴 셀러는 여러 번 썼어요 (좌: 이미지 / 우: 텍스트) -->
+  <section class="beat light-alt" data-beat="11">
+    <div class="beat-content horizontal">
+      <div class="visual-area">
+        <div class="image-container" data-image>
+          <div class="image-wrapper">
+            <img src="시각물/매출구성그래프.png" alt="매출 구성 그래프">
+          </div>
+        </div>
+      </div>
+      <div class="text-area">
+        <h2 class="title">한 번 쓴 셀러는<br><span class="highlight">여러 번</span> 썼어요</h2>
+        <div class="stat-row">
+          <div class="stat-item">
+            <div class="stat-number"><span class="countup" data-target="9.2" data-decimal="1">0</span><span class="unit">회</span></div>
+            <p class="stat-label">날짜 필터 평균 사용</p>
+          </div>
+          <div class="stat-item">
+            <div class="stat-number"><span class="countup" data-target="4.1" data-decimal="1">0</span><span class="unit">회</span></div>
+            <p class="stat-label">매출 그래프 탭 평균 사용</p>
+          </div>
+        </div>
+        <div class="body-text">
+          <p>한 번 써보고 마는 게 아니라,<br>기간을 바꿔가며 매출 흐름을 <span class="underline-wave">반복해서 확인</span>하고 있었어요.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BEAT 12: 만들며 고생한 기능이 (좌: 텍스트 / 우: 이미지) -->
+  <section class="beat light" data-beat="12">
+    <div class="beat-content horizontal reverse">
+      <div class="visual-area">
+        <div class="image-container" data-image>
+          <div class="image-wrapper">
+            <img src="시각물/엑셀다운로드팝오버.png" alt="엑셀 다운로드 팝오버">
+          </div>
+        </div>
+      </div>
+      <div class="text-area">
+        <h2 class="title">만들며 고생한 기능이,<br><span class="highlight">제대로 쓰이고</span> 있었어요</h2>
+        <div class="stat-number"><span class="countup" data-target="9.8" data-decimal="1">0</span><span class="unit">회</span></div>
+        <p class="stat-label">엑셀 다운로드 사용자 1인당 평균 사용</p>
+        <div class="body-text">
+          <p>엑셀 다운로드는 전체 사용률로 보면 높지 않았어요.<br>하지만 <strong class="highlight">쓰는 사람은 정말 자주 쓴다</strong>는 뜻이죠.</p>
+          <p>파워유저에게 제대로 가치를 주고 있다는 게<br>데이터로 보여서 뿌듯했어요.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===========================
+       CHAPTER 04: 만든 과정, 그리고 배운 것들
+  =========================== -->
+
+  <!-- BEAT 13: 지표를 정한다고 끝이 아니었다 (좌: 이미지 / 우: 텍스트) -->
+  <section class="beat dark" data-beat="13">
+    <div class="beat-content horizontal">
+      <div class="visual-area">
+        <div class="image-container" data-image>
+          <div class="image-wrapper">
+            <img src="시각물/CDS팀 지표정의문서.png" alt="CDS팀 지표 정의 문서">
+          </div>
+        </div>
+      </div>
+      <div class="text-area">
+        <div class="chapter-marker">Chapter 04</div>
+        <h2 class="title">만든 과정,<br>그리고 <span class="highlight">배운 것들</span></h2>
+        <div class="body-text">
+          <p>지표를 정했다고 해서 바로 화면에 띄울 수 있는 건 아니더라고요.<br>셀러에게 신뢰할 수 있는 숫자를 보여주려면<br><strong class="highlight">'디테일한 정의'</strong>가 필요했어요.</p>
+          <blockquote class="quote">어제 주문이 일어나고 오늘 환불이 발생했을 때,<br>어제 매출액을 바꿀 것인가 vs 오늘 매출액에 마이너스를 찍을 것인가?</blockquote>
+          <p><strong class="highlight">CDS팀에서 마두를 잡고</strong>,<br>논의가 필요한 쟁점을 깔끔하게 정리해주셨어요.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BEAT 14: 2천만 개의 item (텍스트만) -->
+  <section class="beat light" data-beat="14">
+    <div class="beat-content vertical">
+      <h2 class="title"><span class="highlight">2천만 개</span>의 item을 가진 셀러</h2>
+      <div class="stat-row" style="justify-content: center;">
+        <div class="stat-item" style="flex: none;">
+          <div class="stat-number"><span class="countup" data-target="2000">0</span><span class="unit">만 개</span></div>
+          <p class="stat-label">보유 item 수</p>
+        </div>
+        <div class="stat-item" style="flex: none;">
+          <div class="stat-number"><span class="countup" data-target="9">0</span><span class="unit">GB</span></div>
+          <p class="stat-label">엑셀 파일 추산 크기</p>
+        </div>
+      </div>
+      <div class="body-text">
+        <p>프로젝트 초기 타카 아이템을 2천만 개 이상 가진 셀러가 있다는 사실을 발견했어요.<br>상품 하나당 500Byte라고 가정하면 엑셀 파일이 무려 <strong class="highlight">9GB</strong>로 추산됐죠.</p>
+        <blockquote class="quote no-border"><strong class="highlight">Execution over Perfection.</strong></blockquote>
+        <p>하지만 저희는 추후에 성과가 나지 않는 상품에 대해서도 솔루션으로 제공하는 게 목표라서,<br><span class="underline-wave">언젠가는 이 아이템들도 보여주는 걸 목표</span>로 삼고 있어요.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- BEAT 15: 숨어있는 함정들 (좌: 슬랙 스크린샷 / 우: 텍스트) -->
+  <section class="beat light" data-beat="15">
+    <div class="beat-content horizontal">
+      <div class="visual-area">
+        <div class="stacked-cards" data-stacked>
+          <div class="stacked-card">
+            <img src="시각물/숨어있는 함정_1.png" alt="숨어있는 함정 슬랙 1">
+          </div>
+          <div class="stacked-card">
+            <img src="시각물/숨어있는 함정_2.png" alt="숨어있는 함정 슬랙 2">
+          </div>
+          <div class="stacked-card">
+            <img src="시각물/숨어있는 함정_3.png" alt="숨어있는 함정 슬랙 3">
+          </div>
+        </div>
+      </div>
+      <div class="text-area">
+        <h2 class="title"><span class="highlight">숨어있는 함정들</span></h2>
+        <div class="body-text">
+          <p>대용량 데이터를 다루다 보니<br>예상치 못한 함정들이 곳곳에 숨어 있었어요.</p>
+          <ul>
+            <li><strong>31일 데이터 제한</strong> — 무제한 기간을 제공하기보다,<br>현실적인 제약 안에서 최적화했어요</li>
+            <li><strong>API 응답 1초 이내</strong> — 수빈님의 최적화 덕분에,<br>대용량 데이터도 빠르게 응답할 수 있게 됐어요</li>
+          </ul>
+          <p>이런 고민들이 <span class="underline-wave">슬랙에서 치열하게 논의</span>됐고,<br>하나씩 풀어나갔어요.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BEAT 16: 엑셀 다운로드라는 복병 (좌: 이미지 / 우: 텍스트) -->
+  <section class="beat light-alt" data-beat="16">
+    <div class="beat-content horizontal">
+      <div class="visual-area">
+        <div class="image-container" data-image>
+          <div class="image-wrapper">
+            <img src="시각물/엑셀다운로드팝오버.png" alt="비동기 다운로드 팝오버">
+          </div>
+        </div>
+      </div>
+      <div class="text-area">
+        <h2 class="title"><span class="highlight">엑셀 다운로드</span>라는 복병</h2>
+        <div class="body-text">
+          <p>마지막 복병은 엑셀 다운로드였어요.<br>파일이 크다 보니 생성하는 데 시간이 걸렸죠.</p>
+          <blockquote class="quote">"대부분의 파일은 1분 이내로 생성될 텐데,<br>굳이 화면을 벗어나게 만들 필요가 있을까?"</blockquote>
+          <p>찾아보니 토스쇼핑파트너스 광고쪽에서 이미 만들어둔 솔루션이 있었어요.<br>좌측 하단에 팝오버를 띄워두고,<br>파일이 생성되는 대로 바로 다운로드할 수 있게 해주는 방식이었죠.</p>
+          <p>덕분에 셀러는 <span class="underline-wave">화면 안에서 자연스럽게</span> 파일을 받을 수 있게 됐어요.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===========================
+       CHAPTER 05: 향후 계획
+  =========================== -->
+
+  <!-- BEAT 17: 아직 이 화면을 모르는 셀러 (좌: 텍스트 / 우: 이미지) -->
+  <section class="beat dark" data-beat="17">
+    <div class="beat-content horizontal reverse">
+      <div class="visual-area">
+        <div class="image-container" data-image>
+          <div class="image-wrapper">
+            <img src="시각물/토쇼파 홈.png" alt="토쇼파 홈 개편">
+          </div>
+        </div>
+      </div>
+      <div class="text-area">
+        <div class="chapter-marker">Chapter 05</div>
+        <h2 class="title">향후 계획</h2>
+        <div class="stat-number"><span class="countup" data-target="16.5" data-decimal="1">0</span><span class="unit">%</span></div>
+        <p class="stat-label">매출인사이트 진입률</p>
+        <div class="body-text">
+          <p>초기(8.7%) 대비 약 2배로 올라왔지만,<br><strong class="highlight">아직 열 명 중 여덟 명은 매출인사이트가 있는지도 모른다</strong>는 뜻이죠.</p>
+          <p>마침 토쇼파 홈이 개편되고 있고,<br>매출인사이트로 이어지는 <span class="underline-wave">진입점을 확실하게 소구</span>할 예정이에요.<br>기존 토쇼파 홈에 비해 각 메뉴로 이어지는 진입점이 골고루 배치되었고,<br>지면을 효율적으로 활용하여 셀러분들의 메뉴 탐색을 돕는 방향으로 개편 예정이에요.<br><strong class="highlight">차주 정도에 배포됩니다.</strong></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BEAT 18: '보는 것'에서 '움직이는 것'으로 (텍스트만) -->
+  <section class="beat dark" data-beat="18">
+    <div class="beat-content vertical">
+      <h2 class="title">'보는 것'에서<br><span class="highlight">'움직이는 것'</span>으로</h2>
+      <div class="stat-number"><span class="countup" data-target="6.7" data-decimal="1">0</span><span class="unit">%</span></div>
+      <p class="stat-label">후속 행동으로 이어진 비율</p>
+      <div class="body-text">
+        <p>원래 <strong class="highlight">매출인사이트의 목적은<br>셀러가 행동을 하게끔 넛징하는 것</strong>이었고,<br>데이터를 보니 이 부분에 더 심혈을 기울여야겠다는 확신이 들었어요.</p>
+        <p>저희는 MD분들을 만나며<br>셀러향 세일즈 피칭을 어떻게 하고 계신지 배우고 있어요.<br><span class="underline-wave">세일즈 피칭의 원칙을 활용해</span> 넛징을 강화할 예정이에요.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- BEAT 19: 워딩 변경 (텍스트만) -->
+  <section class="beat light" data-beat="19">
+    <div class="beat-content vertical">
+      <h2 class="title"><span class="highlight">'거래액'</span>보다<br><span class="highlight">'매출'</span>이 익숙해요</h2>
+      <div class="body-text">
+        <p>'거래액, 순거래액' 보다는<br>'매출, 순매출'이 셀러에게 익숙한 워딩이에요.</p>
+        <p>화면상 용어를 셀러 친화적으로 바꿀 예정입니다.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- BEAT 20: 경쟁사 데이터 (좌: 텍스트 / 우: 셀러 보이스) -->
+  <section class="beat light-alt" data-beat="20">
+    <div class="beat-content horizontal reverse">
+      <div class="visual-area">
+        <div class="seller-voice-stack">
+          <div class="seller-voice-card">
+            <p>"상위권 경쟁사의 매출이 궁금해요."</p>
+          </div>
+          <div class="seller-voice-card">
+            <p>"경쟁사들의 구매전환, 취소반품 지표가 궁금해요."</p>
+          </div>
+          <div class="seller-voice-card">
+            <p>"다른 업체는 ROAS를 어떻게 설정하는지 궁금해요."</p>
+          </div>
+        </div>
+      </div>
+      <div class="text-area">
+        <h2 class="title"><span class="highlight">경쟁사 데이터</span><br>제공 예정</h2>
+        <div class="body-text">
+          <p>타 플랫폼과 마찬가지로 경쟁사 데이터를 제공할 예정이에요.<br>나와 같은 카테고리에서 물건을 파는 셀러들의 평균 매출액,<br>어떤 상품이 잘나가는지 같은 것들이요.</p>
+        </div>
+        <div class="stat-number"><span class="countup" data-target="172">0</span><span class="unit">명</span></div>
+        <p class="stat-label">지난 15일간 사전 알림 신청 셀러</p>
+        <p class="ending-message">매출인사이트 개선은 계속됩니다!</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===========================
+       THANKS TO (수직 유지)
+  =========================== -->
+  <section class="beat dark" data-beat="21">
+    <div class="beat-content vertical">
+      <div class="chapter-marker">Thanks to</div>
+      <h2 class="title"><span class="highlight">감사합니다</span></h2>
+      <div class="thanks-list" style="margin-bottom: 16px;">
+        <span class="thanks-team">셀러서비스팀</span>
+        <span class="thanks-team">CDS팀</span>
+      </div>
+      <div class="thanks-list">
+        <span class="thanks-name">박지예님<span class="team">CSS</span></span>
+        <span class="thanks-name">고은비님<span class="team">CSS</span></span>
+        <span class="thanks-name">현대원님<span class="team">CSS</span></span>
+        <span class="thanks-name">이동호님<span class="team">CSS</span></span>
+        <span class="thanks-name">허민님<span class="team">ADS</span></span>
+        <span class="thanks-name">신다혜님<span class="team">CSS</span></span>
+        <span class="thanks-name">김이한님<span class="team">CSS</span></span>
+        <span class="thanks-name">조수빈님<span class="team">CDS</span></span>
+        <span class="thanks-name">권정우님<span class="team">CDS</span></span>
+        <span class="thanks-name">김일중님<span class="team">CDS</span></span>
+        <span class="thanks-name">남민수님<span class="team">ADS</span></span>
+        <span class="thanks-name">조한석님<span class="team">PROMOTION</span></span>
+        <span class="thanks-name">김민주님<span class="team">PRODUCT PLATFORM</span></span>
+        <span class="thanks-name">하승주님<span class="team">PRODUCT PLATFORM</span></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===========================
+       JAVASCRIPT
+  =========================== -->
+  <script>
+    gsap.registerPlugin(ScrollTrigger);
+
+    const beats = document.querySelectorAll('.beat:not([style*="display: none"])');
+    const progressNav = document.getElementById('progressNav');
+    const keyboardHint = document.getElementById('keyboardHint');
+
+    // Create progress dots
+    beats.forEach((beat, index) => {
+      const dot = document.createElement('div');
+      dot.className = 'progress-dot';
+      dot.addEventListener('click', () => {
+        beat.scrollIntoView({ behavior: 'smooth' });
+      });
+      progressNav.appendChild(dot);
+    });
+
+    const progressDots = document.querySelectorAll('.progress-dot');
+
+    // Animate each beat
+    beats.forEach((beat, index) => {
+      const content = beat.querySelector('.beat-content');
+
+      gsap.to(content, {
+        opacity: 1,
+        y: 0,
+        duration: 1.2,
+        ease: 'power3.out',
+        scrollTrigger: {
+          trigger: beat,
+          start: 'top 75%',
+          toggleActions: 'play none none reverse'
+        }
+      });
+
+      // Staggered children - 더 과하게 (텍스트 요소들 개별 애니메이션)
+      const textArea = content.querySelector('.text-area');
+      if (textArea) {
+        const textChildren = textArea.children;
+        gsap.fromTo(textChildren,
+          { opacity: 0, y: 60, filter: 'blur(8px)' },
+          {
+            opacity: 1,
+            y: 0,
+            filter: 'blur(0px)',
+            duration: 0.8,
+            stagger: 0.15,
+            ease: 'power2.out',
+            scrollTrigger: {
+              trigger: beat,
+              start: 'top 60%',
+              toggleActions: 'play none none reverse'
+            }
+          }
+        );
+      }
+
+      // Vertical layout의 경우 (text-area 없는 경우)
+      if (content.classList.contains('vertical')) {
+        const verticalChildren = content.children;
+        gsap.fromTo(verticalChildren,
+          { opacity: 0, y: 50, filter: 'blur(6px)' },
+          {
+            opacity: 1,
+            y: 0,
+            filter: 'blur(0px)',
+            duration: 0.7,
+            stagger: 0.12,
+            ease: 'power2.out',
+            scrollTrigger: {
+              trigger: beat,
+              start: 'top 60%',
+              toggleActions: 'play none none reverse'
+            }
+          }
+        );
+      }
+
+      ScrollTrigger.create({
+        trigger: beat,
+        start: 'top center',
+        end: 'bottom center',
+        onEnter: () => updateProgress(index),
+        onEnterBack: () => updateProgress(index)
+      });
+    });
+
+    function updateProgress(index) {
+      progressDots.forEach((dot, i) => {
+        dot.classList.toggle('active', i === index);
+      });
+    }
+
+    // Image container animation - 더 과하게
+    const imageContainers = document.querySelectorAll('[data-image]');
+    imageContainers.forEach(container => {
+      gsap.fromTo(container,
+        { opacity: 0, y: 80, scale: 0.85 },
+        {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          duration: 1.5,
+          delay: 0.3,
+          ease: 'power3.out',
+          scrollTrigger: {
+            trigger: container,
+            start: 'top 80%',
+            toggleActions: 'play none none reverse'
+          }
+        }
+      );
+    });
+
+    // Stacked cards animation - 더 과하게
+    const stackedContainers = document.querySelectorAll('[data-stacked]');
+    stackedContainers.forEach(container => {
+      const cards = container.querySelectorAll('.stacked-card');
+
+      ScrollTrigger.create({
+        trigger: container,
+        start: 'top 75%',
+        onEnter: () => {
+          cards.forEach((card, i) => {
+            gsap.fromTo(card,
+              { opacity: 0, scale: 0.7, y: 60 },
+              {
+                opacity: 1,
+                scale: 1,
+                y: 0,
+                duration: 1.0,
+                delay: 0.2 + i * 0.25,
+                ease: 'back.out(1.4)'
+              }
+            );
+          });
+        },
+        once: true
+      });
+    });
+
+    // 숫자 포맷팅 함수 (1000 이상 쉼표)
+    function formatNumber(num, decimal) {
+      const fixed = num.toFixed(decimal).replace(/\.0$/, '');
+      const parts = fixed.split('.');
+      parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+      return parts.join('.');
+    }
+
+    // Count-up animation
+    const countUpElements = document.querySelectorAll('.countup');
+    const countUpAnimated = new Set();
+
+    function triggerCountUp(el) {
+      if (countUpAnimated.has(el)) return;
+      countUpAnimated.add(el);
+
+      const target = parseFloat(el.dataset.target);
+      const decimal = parseInt(el.dataset.decimal) || 0;
+
+      gsap.to(el, {
+        duration: 0.5,
+        ease: 'power2.out',
+        onUpdate: function() {
+          const progress = this.progress();
+          const current = target * progress;
+          el.textContent = formatNumber(current, decimal);
+        }
+      });
+    }
+
+    countUpElements.forEach(el => {
+      ScrollTrigger.create({
+        trigger: el,
+        start: 'top 90%',
+        onEnter: () => {
+          gsap.delayedCall(0.3, () => triggerCountUp(el));
+        }
+      });
+    });
+
+    // Underline animation
+    const underlines = document.querySelectorAll('.underline-wave');
+    underlines.forEach(el => {
+      ScrollTrigger.create({
+        trigger: el,
+        start: 'top 80%',
+        onEnter: () => {
+          gsap.delayedCall(0.4, () => {
+            el.classList.add('animated');
+          });
+        },
+        once: true
+      });
+    });
+
+    // Keyboard navigation
+    let currentBeat = 0;
+    let hasScrolled = false;
+
+    function navigateToBeat(index) {
+      if (index >= 0 && index < beats.length) {
+        currentBeat = index;
+        beats[index].scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+        // 키보드 네비게이션 후 해당 beat의 카운트업 트리거
+        setTimeout(() => {
+          ScrollTrigger.refresh();
+          const beatCountUps = beats[index].querySelectorAll('.countup');
+          beatCountUps.forEach(el => triggerCountUp(el));
+
+          // 밑줄 애니메이션도 트리거
+          const beatUnderlines = beats[index].querySelectorAll('.underline-wave');
+          beatUnderlines.forEach(el => el.classList.add('animated'));
+        }, 400);
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === ' ') {
+        e.preventDefault();
+        navigateToBeat(currentBeat + 1);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        navigateToBeat(currentBeat - 1);
+      }
+    });
+
+    window.addEventListener('scroll', () => {
+      if (!hasScrolled) {
+        hasScrolled = true;
+        setTimeout(() => {
+          keyboardHint.classList.add('hidden');
+        }, 2000);
+      }
+
+      beats.forEach((beat, index) => {
+        const rect = beat.getBoundingClientRect();
+        if (rect.top <= window.innerHeight / 2 && rect.bottom >= window.innerHeight / 2) {
+          currentBeat = index;
+        }
+      });
+    });
+
+    // Initialize first beat
+    setTimeout(() => {
+      const firstBeat = beats[0];
+      const firstContent = firstBeat.querySelector('.beat-content');
+
+      gsap.to(firstContent, {
+        opacity: 1,
+        y: 0,
+        duration: 1,
+        ease: 'power2.out'
+      });
+
+      const firstChildren = firstContent.children;
+      gsap.fromTo(firstChildren,
+        { opacity: 0, y: 50, filter: 'blur(6px)' },
+        {
+          opacity: 1,
+          y: 0,
+          filter: 'blur(0px)',
+          duration: 0.8,
+          stagger: 0.15,
+          ease: 'power2.out',
+          delay: 0.2
+        }
+      );
+
+      const firstStackedCards = firstBeat.querySelectorAll('.stacked-card');
+      firstStackedCards.forEach((card, i) => {
+        gsap.to(card, {
+          opacity: 1,
+          duration: 0.7,
+          delay: 0.4 + i * 0.15,
+          ease: 'back.out(1.2)'
+        });
+      });
+
+      progressDots[0].classList.add('active');
+    }, 100);
+  </script>
+
+</body>
+</html>
